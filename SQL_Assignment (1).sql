@@ -1,4 +1,4 @@
-
+/*
    Question 1:
    Explain the fundamental differences between DDL, DML, and DQL
    commands in SQL. Provide one example for each type of command.
@@ -106,16 +106,16 @@ Common SQL Constraints:
 -- Example Scenario: Every employee must have a unique ID.
 -- ==========================================================
 
-CREATE TABLE employees (
+CREATE TABLE employee_key_demo (
     emp_id INT PRIMARY KEY,         -- Unique identifier
     emp_name VARCHAR(50) NOT NULL,
     department VARCHAR(50)
 );
 
 -- Trying to insert duplicate emp_id will cause an error
-INSERT INTO employees VALUES (1, 'Alice', 'HR');
+INSERT INTO employee_key_demo VALUES (1, 'Alice', 'HR');
 -- This will fail:
--- INSERT INTO employees VALUES (1, 'Bob', 'Finance');
+-- INSERT INTO employee_key_demo VALUES (1, 'Bob', 'Finance');
 
 
 -- ==========================================================
@@ -196,14 +196,14 @@ INSERT INTO payroll VALUES (1, 'Ravi', 50000.00);
 */
 
 -- Example table
-CREATE TABLE products (
+CREATE TABLE catalog_products (
     product_id INT PRIMARY KEY,
     product_name VARCHAR(50),
     price DECIMAL(10, 2)
 );
 
 -- Insert sample data (for demonstration)
-INSERT INTO products VALUES
+INSERT INTO catalog_products VALUES
 (1, 'Laptop', 65000.00),
 (2, 'Mouse', 800.00),
 (3, 'Keyboard', 1200.00),
@@ -251,7 +251,7 @@ Page 3 → OFFSET 20 LIMIT 10  ✅ (this one)
 
 -- Retrieve the 3rd page of results (records 21–30)
 SELECT * 
-FROM products
+FROM catalog_products
 ORDER BY product_id
 LIMIT 10 OFFSET 20;
 
@@ -346,10 +346,10 @@ WHERE s.total_sale > r.avg_sales;
 -- ==========================================================
 -- ✅ Summary:
 ------------------------------------------------------------
-CTEs help break complex SQL logic into readable, modular sections.
-They improve query maintainability and enable advanced operations
-like recursion, aggregation, and filtering on intermediate results.
-============================================================
+-- CTEs help break complex SQL logic into readable, modular sections.
+-- They improve query maintainability and enable advanced operations
+-- like recursion, aggregation, and filtering on intermediate results.
+-- ============================================================
 
 /* ==========================================================
    Question 5:
@@ -438,9 +438,17 @@ student_id | course_id
 ------------------------------------------------------------
 */
 
+CREATE TABLE cities (
+    city_id INT PRIMARY KEY,
+    city VARCHAR(50),
+    zipcode VARCHAR(10)
+);
+
 CREATE TABLE students (
     student_id INT PRIMARY KEY,
-    student_name VARCHAR(50)
+    student_name VARCHAR(50),
+    city_id INT,
+    FOREIGN KEY (city_id) REFERENCES cities(city_id)
 );
 
 CREATE TABLE courses (
@@ -451,6 +459,7 @@ CREATE TABLE courses (
 CREATE TABLE enrollments (
     student_id INT,
     course_id INT,
+    PRIMARY KEY (student_id, course_id),
     FOREIGN KEY (student_id) REFERENCES students(student_id),
     FOREIGN KEY (course_id) REFERENCES courses(course_id)
 );
@@ -481,16 +490,7 @@ city_id | city | zipcode
 ------------------------------------------------------------
 */
 
-CREATE TABLE cities (
-    city_id INT PRIMARY KEY,
-    city VARCHAR(50),
-    zipcode VARCHAR(10)
-);
-
-ALTER TABLE students ADD COLUMN city_id INT;
-ALTER TABLE students
-ADD FOREIGN KEY (city_id) REFERENCES cities(city_id);
-
+-- The students and cities tables above implement the 3NF relationship.
 
 /*
 ============================================================
@@ -520,8 +520,8 @@ ADD FOREIGN KEY (city_id) REFERENCES cities(city_id);
 -- (a) Create tables
 -- (b) Insert records
 -- ==========================================
-CREATE DATABASE ECommerceDB;
-USE ECommerceDB;
+
+
 -- ---- Create Tables ----
 CREATE TABLE Categories (
     CategoryID INT PRIMARY KEY,
@@ -597,7 +597,7 @@ SELECT
     COUNT(o.OrderID) AS TotalNumberOfOrders
 FROM Customers c
 LEFT JOIN Orders o ON c.CustomerID = o.CustomerID
-GROUP BY c.CustomerID
+GROUP BY c.CustomerID, c.CustomerName
 ORDER BY c.CustomerName;
 
 
@@ -629,20 +629,22 @@ WITH RankedProducts AS (
         c.CategoryName,
         p.ProductName,
         p.Price,
-        RANK() OVER (PARTITION BY c.CategoryName ORDER BY p.Price DESC) AS rnk
+        RANK() OVER (PARTITION BY c.CategoryID ORDER BY p.Price DESC) AS rnk
     FROM Products p
     JOIN Categories c ON p.CategoryID = c.CategoryID
 )
 SELECT CategoryName, ProductName, Price
 FROM RankedProducts
-WHERE rnk <= 2;
+WHERE rnk <= 2
+ORDER BY CategoryName, Price DESC, ProductName;
 -- ==========================================
 -- QUESTION 10:
 -- Sakila Video Rentals Analysis
 -- Database: sakila
 -- ==========================================
 
-USE sakila;
+
+
 
 -- ==========================================
 -- 10.1 Identify the top 5 customers based on the total amount they’ve spent.
@@ -655,8 +657,8 @@ SELECT
     SUM(p.amount) AS TotalAmountSpent
 FROM customer c
 JOIN payment p ON c.customer_id = p.customer_id
-GROUP BY c.customer_id
-ORDER BY TotalAmountSpent DESC
+GROUP BY c.customer_id, c.first_name, c.last_name, c.email
+ORDER BY TotalAmountSpent DESC, c.customer_id
 LIMIT 5;
 
 
@@ -672,8 +674,8 @@ FROM rental r
 JOIN inventory i ON r.inventory_id = i.inventory_id
 JOIN film_category fc ON i.film_id = fc.film_id
 JOIN category cat ON fc.category_id = cat.category_id
-GROUP BY cat.category_id
-ORDER BY RentalCount DESC
+GROUP BY cat.category_id, cat.name
+ORDER BY RentalCount DESC, cat.category_id
 LIMIT 3;
 
 
@@ -685,11 +687,12 @@ LIMIT 3;
 SELECT 
     s.store_id,
     COUNT(DISTINCT i.film_id) AS TotalFilms,
-    COUNT(DISTINCT i.film_id) - COUNT(DISTINCT r.inventory_id) AS NeverRentedFilms
+    COUNT(DISTINCT i.film_id) - COUNT(DISTINCT CASE WHEN r.rental_id IS NOT NULL THEN i.film_id END) AS NeverRentedFilms
 FROM store s
-JOIN inventory i ON s.store_id = i.store_id
+LEFT JOIN inventory i ON s.store_id = i.store_id
 LEFT JOIN rental r ON i.inventory_id = r.inventory_id
-GROUP BY s.store_id;
+GROUP BY s.store_id
+ORDER BY s.store_id;
 
 
 -- ==========================================
@@ -701,7 +704,7 @@ SELECT
     DATE_FORMAT(payment_date, '%Y-%m') AS Month,
     SUM(amount) AS TotalRevenue
 FROM payment
-WHERE YEAR(payment_date) = 2023
+WHERE payment_date >= '2023-01-01' AND payment_date < '2024-01-01'
 GROUP BY Month
 ORDER BY Month;
 
@@ -716,7 +719,9 @@ SELECT
     COUNT(r.rental_id) AS TotalRentals
 FROM customer c
 JOIN rental r ON c.customer_id = r.customer_id
-WHERE r.rental_date >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
-GROUP BY c.customer_id
+-- Use a fixed reporting date for repeatable results on this historical sample.
+WHERE r.rental_date >= DATE_SUB('2023-12-31', INTERVAL 6 MONTH)
+  AND r.rental_date < '2024-01-01'
+GROUP BY c.customer_id, c.first_name, c.last_name, c.email
 HAVING TotalRentals > 10
-ORDER BY TotalRentals DESC;
+ORDER BY TotalRentals DESC, c.customer_id;
